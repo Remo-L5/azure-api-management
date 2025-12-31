@@ -1,0 +1,109 @@
+# =============================================================================
+# Sample Terraform Variables File
+# =============================================================================
+# Copy this file to terraform.tfvars and update values for your environment.
+# Do NOT commit terraform.tfvars to source control as it may contain sensitive values.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Deployment Mode
+# -----------------------------------------------------------------------------
+# Set to true to deploy ONLY subnets and Key Vault (Phase 1)
+# This allows you to upload the SSL certificate before full deployment.
+# Set to false for full infrastructure deployment (Phase 2)
+deploy_keyvault_only = false
+
+# -----------------------------------------------------------------------------
+# Subscription Configuration
+# -----------------------------------------------------------------------------
+# The subscription containing connectivity resources (private DNS zones, etc.)
+connectivity_subscription_id = "00000000-0000-0000-0000-000000000000"
+
+# The subscription where APIM and Application Gateway will be deployed
+apim_subscription_id = "00000000-0000-0000-0000-000000000000"
+
+# Azure Active Directory tenant ID
+tenant_id = "00000000-0000-0000-0000-000000000000"
+
+# -----------------------------------------------------------------------------
+# Environment Configuration
+# -----------------------------------------------------------------------------
+# Valid values: dev, stage, prod
+# - dev: Developer SKU, smaller subnets (/27), no autoscaling
+# - stage: Premium SKU, medium subnets (/26), autoscaling enabled
+# - prod: Premium SKU, medium subnets (/26), autoscaling enabled
+environment = "dev"
+
+# Azure region for deployment
+location = "eastus2"
+
+# Deployment type determines naming convention for resources
+# Valid values: patient, business
+deployment_type = "patient"
+
+# -----------------------------------------------------------------------------
+# Resource Group Names
+# -----------------------------------------------------------------------------
+# Resource group for APIM, Application Gateway, Key Vault, and related resources
+apim_resource_group_name = "rg-apim-patient-dev-eastus2"
+
+# Resource group containing the virtual network
+virtual_network_resource_group_name = "rg-network-dev-eastus2"
+
+# Resource group containing the private DNS zones (in connectivity subscription)
+dns_resource_group_name = "rg-dns-connectivity-eastus2"
+
+# -----------------------------------------------------------------------------
+# Network Configuration
+# -----------------------------------------------------------------------------
+# Address space of the virtual network in CIDR notation
+# The module will calculate subnet prefixes based on this address space:
+# - dev: /27 subnets (32 addresses each)
+# - stage/prod: /26 subnets (64 addresses each)
+virtual_network_address_space = "10.100.0.0/22"
+
+# -----------------------------------------------------------------------------
+# Key Vault Certificate Configuration
+# -----------------------------------------------------------------------------
+# Name of the certificate in Key Vault (used for all custom domains)
+# The certificate should be a wildcard cert (e.g., *.api.example.com) or
+# a SAN certificate covering all custom domain names.
+#
+# IMPORTANT: This certificate must be uploaded to the Key Vault after Phase 1
+# deployment (deploy_keyvault_only = true) and before Phase 2 deployment.
+keyvault_custom_domain_certificate_name = "wildcard-api-example-com"
+
+# -----------------------------------------------------------------------------
+# Custom Domain Configuration
+# -----------------------------------------------------------------------------
+# Custom domain for the APIM gateway/proxy endpoint
+# This is the primary API endpoint that clients will call
+custom_domain = "api.example.com"
+
+# Custom domain for the APIM developer portal
+# Used by API consumers to discover and test APIs
+custom_domain_developer_portal = "developer.example.com"
+
+# Custom domain for the APIM management endpoint
+# Used for direct management API access (typically for automation)
+custom_domain_management = "management.example.com"
+
+# Custom domain for the APIM SCM/Git endpoint
+# Used for Git-based configuration management
+custom_domain_scm = "scm.example.com"
+
+# -----------------------------------------------------------------------------
+# APIM Publisher Configuration
+# -----------------------------------------------------------------------------
+# Email address displayed in the developer portal and used for notifications
+publisher_email = "apim-admin@example.com"
+
+# Organization name displayed in the developer portal
+publisher_name = "Example Organization"
+
+# -----------------------------------------------------------------------------
+# Logging Configuration
+# -----------------------------------------------------------------------------
+# Resource ID of the Log Analytics workspace for diagnostic logs
+# Format: /subscriptions/{sub-id}/resourceGroups/{rg}/providers/Microsoft.OperationalInsights/workspaces/{name}
+log_analytics_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-logging-dev/providers/Microsoft.OperationalInsights/workspaces/log-apim-dev"
