@@ -19,8 +19,6 @@ deploy_keyvault_only = false
 # The subscription containing connectivity resources (private DNS zones, etc.)
 connectivity_subscription_id = "00000000-0000-0000-0000-000000000000"
 
-# The subscription where APIM and Application Gateway will be deployed
-apim_subscription_id = "00000000-0000-0000-0000-000000000000"
 
 # Azure Active Directory tenant ID
 tenant_id = "00000000-0000-0000-0000-000000000000"
@@ -29,38 +27,11 @@ tenant_id = "00000000-0000-0000-0000-000000000000"
 # Environment Configuration
 # -----------------------------------------------------------------------------
 # Valid values: dev, stage, prod
-# - dev: Developer SKU, smaller subnets (/27), no autoscaling
-# - stage: Premium SKU, medium subnets (/26), autoscaling enabled
-# - prod: Premium SKU, medium subnets (/26), autoscaling enabled
 environment = "dev"
 
 # Azure region for deployment
 location = "eastus2"
 
-# Deployment type determines naming convention for resources
-# Valid values: patient, business
-deployment_type = "patient"
-
-# -----------------------------------------------------------------------------
-# Resource Group Names
-# -----------------------------------------------------------------------------
-# Resource group for APIM, Application Gateway, Key Vault, and related resources
-apim_resource_group_name = "rg-apim-patient-dev-eastus2"
-
-# Resource group containing the virtual network
-virtual_network_resource_group_name = "rg-network-dev-eastus2"
-
-# Resource group containing the private DNS zones (in connectivity subscription)
-dns_resource_group_name = "rg-dns-connectivity-eastus2"
-
-# -----------------------------------------------------------------------------
-# Network Configuration
-# -----------------------------------------------------------------------------
-# Address space of the virtual network in CIDR notation
-# The module will calculate subnet prefixes based on this address space:
-# - dev: /27 subnets (32 addresses each)
-# - stage/prod: /26 subnets (64 addresses each)
-virtual_network_address_space = "10.100.0.0/22"
 
 # -----------------------------------------------------------------------------
 # Key Vault Certificate Configuration
@@ -93,17 +64,49 @@ custom_domain_management = "management.example.com"
 custom_domain_scm = "scm.example.com"
 
 # -----------------------------------------------------------------------------
-# APIM Publisher Configuration
-# -----------------------------------------------------------------------------
-# Email address displayed in the developer portal and used for notifications
-publisher_email = "apim-admin@example.com"
-
-# Organization name displayed in the developer portal
-publisher_name = "Example Organization"
-
-# -----------------------------------------------------------------------------
 # Logging Configuration
 # -----------------------------------------------------------------------------
 # Resource ID of the Log Analytics workspace for diagnostic logs
 # Format: /subscriptions/{sub-id}/resourceGroups/{rg}/providers/Microsoft.OperationalInsights/workspaces/{name}
 log_analytics_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-logging-dev/providers/Microsoft.OperationalInsights/workspaces/log-apim-dev"
+
+# =============================================================================
+# HOSTED SITES CONFIGURATION
+# =============================================================================
+# The Application Gateway is configured via sites_hosted.tf which defines:
+#
+# 1. HOSTED SITES (local.hosted_sites):
+#    Define each site with its custom domain, certificate name, health probe
+#    settings, and backend configuration. Example:
+#
+#    sample_web01 = {
+#      name              = "sample-webapp01"        # Friendly name for resources
+#      custom_domain     = "app.example.com"        # Public domain
+#      certificate_name  = "app-example-com-cert"   # Key Vault certificate name
+#      health_probe_path = "/health"                # Health endpoint
+#      backend_protocol  = "Https"                  # Backend protocol
+#      backend_port      = 443                      # Backend port
+#      cookie_affinity   = "Disabled"               # Session affinity
+#      request_timeout   = 30                       # Timeout in seconds
+#      enabled           = true                     # Enable/disable site
+#    }
+#
+# 2. BACKEND SERVERS (local.backend_servers):
+#    Define backend servers per environment and site key:
+#
+#    backend_servers = {
+#      dev = {
+#        sample_web01 = ["dev-vm01.internal.example.com"]
+#      }
+#      prod = {
+#        sample_web01 = ["prod-vm01.internal.example.com", "prod-vm02.internal.example.com"]
+#      }
+#    }
+#
+# 3. CERTIFICATES:
+#    Each site requires a certificate in Key Vault matching the certificate_name.
+#    Certificates should be uploaded to Key Vault before deployment.
+#    The Application Gateway identity needs Get permissions on Key Vault secrets.
+#
+# See sites_hosted.tf for the full configuration structure.
+# =============================================================================

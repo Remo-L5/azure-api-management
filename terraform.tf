@@ -21,11 +21,6 @@ terraform {
   }
 }
 
-provider "azurerm" {
-  features {}
-  subscription_id = var.apim_subscription_id
-}
-
 # Provider for connectivity subscription (DNS zones)
 provider "azurerm" {
   alias           = "connectivity"
