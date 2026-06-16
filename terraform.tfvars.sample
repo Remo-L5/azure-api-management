@@ -37,10 +37,6 @@ environment = "dev"
 # Azure region for deployment
 location = "eastus2"
 
-# Deployment type determines naming convention for resources
-# Valid values: patient, business
-deployment_type = "patient"
-
 # -----------------------------------------------------------------------------
 # Resource Group Names
 # -----------------------------------------------------------------------------
