@@ -48,16 +48,6 @@ variable "virtual_network_resource_group_name" {
   type        = string
 }
 
-variable "deployment_type" {
-  description = "The type of deployment - must be either 'patient' or 'business'"
-  type        = string
-
-  validation {
-    condition     = contains(["patient", "business"], var.deployment_type)
-    error_message = "The deployment_type must be either 'patient' or 'business'."
-  }
-}
-
 variable "deploy_keyvault_only" {
   description = "When true, only deploys subnets and Key Vault to allow certificate upload before full deployment. Set to false for full infrastructure deployment."
   type        = bool

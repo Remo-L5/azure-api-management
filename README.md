@@ -17,19 +17,19 @@ Terraform infrastructure for deploying Azure API Management (APIM) in Internal V
                                     │  │  • URL Routing      │      │  • Management API           │   │
                                     │  │  • Health Probes    │      │  • SCM/Git                  │   │
                                     │  │                     │      │                             │   │
-                                    │  └─────────────────────┘      └─────────────────────────────┘   │
-                                    │           │                              ▲                      │
-                                    │           │                              │                      │
-                                    │           │    ┌─────────────────────────┘                      │
-                                    │           │    │  Private Endpoint                              │
-                                    │           ▼    │                                                │
-                                    │  ┌─────────────────────┐                                        │
-                                    │  │  Epic Servers       │  (Initial deployment routes here)      │
-                                    │  │  Backend Pool       │                                        │
-                                    │  └─────────────────────┘                                        │
-                                    │                                                                 │
-                                    └─────────────────────────────────────────────────────────────────┘
+                                    │  └─────────────────────┘      └──────────────┬──────────────┘   │
+                                    │           ▲                                  │                  │
+                                    │           │  Private Endpoint                │                  │
+                                    │           └──────────────────────────────────┘                  │
+                                    │                                              │                  │
+                                    └──────────────────────────────────────────────┼──────────────────┘
+                                                                                   ▼
+                                                                       ┌─────────────────────┐
+                                                                       │  Backend Services   │
+                                                                       └─────────────────────┘
 ```
+
+Client requests flow through the Application Gateway (WAF v2), are forwarded to API Management over its private endpoint, and APIM routes them to the configured backend services.
 
 ## Features
 
@@ -39,7 +39,6 @@ Terraform infrastructure for deploying Azure API Management (APIM) in Internal V
 - **Multi-Domain Support**: Separate custom domains for gateway, developer portal, management, and SCM endpoints
 - **SSL/TLS Termination**: Centralized certificate management via Azure Key Vault (provisioned by this module)
 - **Autoscaling**: Automatic scaling for stage and production environments based on CPU utilization
-- **Zero-Downtime Migration**: Initial deployment routes to existing backend (epic-servers) with easy cutover to APIM
 - **Infrastructure as Code**: Fully automated deployment using Terraform and Azure Verified Modules
 
 ## Azure Verified Modules Used
@@ -105,7 +104,6 @@ azure-api-management/
 | `apim_subscription_id` | Subscription for APIM deployment | `00000000-...` |
 | `environment` | Environment name | `dev`, `stage`, `prod` |
 | `location` | Azure region | `eastus2` |
-| `deployment_type` | Deployment classification | `patient`, `business` |
 | `custom_domain` | Gateway/proxy domain | `api.example.com` |
 | `custom_domain_developer_portal` | Developer portal domain | `developer.example.com` |
 | `custom_domain_management` | Management API domain | `management.example.com` |
@@ -120,7 +118,7 @@ azure-api-management/
 |---------|-----|-------|------|
 | APIM SKU | Developer | Premium | Premium |
 | APIM Capacity | 1 | 1-3 | 1-3 |
-| AppGW Capacity | 1 | 1-10 | 1-10 |
+| AppGW Capacity | 1-4 | 2-6 | 2-10 |
 | Subnet Size | /27 | /26 | /26 |
 | Autoscaling | No | Yes | Yes |
 | KV Purge Protection | No | No | Yes |
@@ -200,39 +198,18 @@ terraform output appgw_public_ip
 # - scm.example.com          -> <AppGW Public IP>
 ```
 
-## Migration Workflow
+## Request Routing
 
-This infrastructure supports a zero-downtime migration pattern from existing backends to APIM.
+All public custom domains terminate at the Application Gateway (WAF v2) and are forwarded to API Management over its private endpoint:
 
-### Initial Deployment (Epic Servers)
+| Domain | Listener | Backend |
+|--------|----------|---------|
+| `api.example.com` | gateway-https-listener | APIM gateway/proxy |
+| `developer.example.com` | developer-portal-https-listener | APIM developer portal |
+| `management.example.com` | management-https-listener | APIM management API |
+| `scm.example.com` | scm-https-listener | APIM SCM/Git |
 
-By default, the gateway domain (`api.example.com`) routes to the `epic-servers` backend pool. This allows you to:
-
-1. Deploy the infrastructure without impacting existing traffic
-2. Test the Application Gateway and WAF configuration
-3. Validate SSL/TLS termination and routing
-
-### Cutover to APIM
-
-When ready to route traffic through APIM:
-
-1. **Edit `main.tf`** - In the Application Gateway module configuration:
-   - Comment out the `rule-gateway-to-epic` routing rule
-   - Uncomment the `rule-gateway-to-apim` routing rule
-
-2. **Apply changes**:
-   ```bash
-   terraform plan -out=tfplan
-   terraform apply tfplan
-   ```
-
-3. **Verify** - Test the gateway endpoint to confirm traffic flows through APIM
-
-### Rollback
-
-To rollback to epic-servers:
-1. Reverse the routing rule changes in `main.tf`
-2. Apply the configuration
+HTTP listeners on port 80 redirect to their HTTPS counterparts. API Management is responsible for routing requests to the configured backend services.
 
 ## Network Security
 

@@ -1,6 +1,6 @@
 locals {
-  # Component naming convention: {deployment_type}-{location}-{environment}
-  component_name = "${var.deployment_type}-${var.location}-${var.environment}"
+  # Component naming convention: {location}-{environment}
+  component_name = "${var.location}-${var.environment}"
 
   # Virtual network name
   virtual_network_name = "vnet-${local.component_name}"
@@ -8,10 +8,10 @@ locals {
   # Virtual network resource ID
   virtual_network_resource_id = "/subscriptions/${var.apim_subscription_id}/resourceGroups/${var.virtual_network_resource_group_name}/providers/Microsoft.Network/virtualNetworks/${local.virtual_network_name}"
 
-  # Subnet names: snet-{az_service}-{deployment_type}
-  apim_subnet_name  = "snet-apim-${var.deployment_type}"
-  appgw_subnet_name = "snet-appgw-${var.deployment_type}"
-  pe_subnet_name    = "snet-pe-${var.deployment_type}"
+  # Subnet names: snet-{az_service}-01
+  apim_subnet_name  = "snet-apim-01"
+  appgw_subnet_name = "snet-appgw-01"
+  pe_subnet_name    = "snet-pe-01"
 
   # Subnet CIDR sizes by environment and resource type
   # Structure: { environment = { resource_type = cidr_size } }
@@ -111,6 +111,22 @@ locals {
     dev   = "Developer"
     stage = "Premium"
     prod  = "Premium"
+  }
+
+  # Application Gateway autoscale capacity by environment
+  appgw_autoscale_by_environment = {
+    dev = {
+      min_capacity = 1
+      max_capacity = 4
+    }
+    stage = {
+      min_capacity = 2
+      max_capacity = 6
+    }
+    prod = {
+      min_capacity = 2
+      max_capacity = 10
+    }
   }
 
   # Epic servers by environment

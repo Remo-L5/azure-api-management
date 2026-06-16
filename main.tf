@@ -123,7 +123,6 @@ resource "azurerm_network_security_group" "appgw" {
 
   tags = {
     environment     = var.environment
-    deployment_type = var.deployment_type
     component       = "appgw-nsg"
   }
 }
@@ -359,7 +358,6 @@ resource "azurerm_network_security_group" "apim" {
 
   tags = {
     environment     = var.environment
-    deployment_type = var.deployment_type
     component       = "apim-nsg"
   }
 }
@@ -464,7 +462,6 @@ module "keyvault" {
 
   tags = {
     environment     = var.environment
-    deployment_type = var.deployment_type
     component       = "keyvault"
   }
 
@@ -579,7 +576,6 @@ module "apim" {
 
   tags = {
     environment     = var.environment
-    deployment_type = var.deployment_type
     component       = "apim"
   }
 
@@ -622,7 +618,6 @@ resource "azurerm_web_application_firewall_policy" "this" {
 
   tags = {
     environment     = var.environment
-    deployment_type = var.deployment_type
     component       = "waf"
   }
 }
@@ -645,7 +640,11 @@ module "appgw" {
   sku = {
     name     = "WAF_v2"
     tier     = "WAF_v2"
-    capacity = 2
+  }
+
+  autoscale_configuration = {
+    min_capacity = local.appgw_autoscale_by_environment[var.environment].min_capacity
+    max_capacity = local.appgw_autoscale_by_environment[var.environment].max_capacity
   }
 
   # Associate WAF policy
@@ -709,11 +708,6 @@ module "appgw" {
       name  = "apim-scm-backend-pool"
       fqdns = [local.apim_private_fqdn.scm]
     }
-    # Epic servers backend pool - uses FQDNs (external to this VNet)
-    epic_servers = {
-      name  = "epic-servers-backend-pool"
-      fqdns = toset(local.epic_servers_by_environment[var.environment])
-    }
   }
 
   # Health probes
@@ -761,19 +755,6 @@ module "appgw" {
     # SCM health probe
     apim_scm_probe = {
       name                                      = "apim-scm-health-probe"
-      protocol                                  = "Https"
-      path                                      = "/"
-      interval                                  = 30
-      timeout                                   = 30
-      unhealthy_threshold                       = 3
-      pick_host_name_from_backend_http_settings = true
-      match = {
-        status_code = ["200-399"]
-      }
-    }
-    # Epic servers health probe
-    epic_probe = {
-      name                                      = "epic-health-probe"
       protocol                                  = "Https"
       path                                      = "/"
       interval                                  = 30
@@ -833,16 +814,6 @@ module "appgw" {
       probe_name                          = "apim-scm-health-probe"
       pick_host_name_from_backend_address = false
       host_name                           = var.custom_domain_scm
-    }
-    # Epic servers HTTPS settings - use FQDN-based host picking
-    epic_https = {
-      name                                = "epic-https-settings"
-      port                                = 443
-      protocol                            = "Https"
-      cookie_based_affinity               = "Disabled"
-      request_timeout                     = 60
-      probe_name                          = "epic-health-probe"
-      pick_host_name_from_backend_address = true
     }
   }
 
@@ -957,59 +928,17 @@ module "appgw" {
     }
   }
 
-  # Rewrite rule set to override Location header with custom domain
-  #
-  # This rewrites the Location header returned by epic-servers to use our custom domain.
-  # The condition uses regex: (https?):\/\/[^\/]+(.*)$
-  #   - Group 1: Captures the protocol (http or https)
-  #   - Group 2: Captures the path and query string (everything after the hostname)
-  #
-  # Example: If backend returns Location: https://epic-server.internal/api/patient?id=123
-  #   - {http_resp_Location_1} = "https"
-  #   - {http_resp_Location_2} = "/api/patient?id=123"
-  #
-  # The header_value "https://${var.custom_domain}{http_resp_Location_2}" combines
-  # our custom domain with the captured path, resulting in:
-  #   Location: https://api.example.com/api/patient?id=123
-  #
-  rewrite_rule_set = {
-    location_header_rewrite = {
-      name = "location-header-rewrite"
-      rewrite_rules = {
-        rewrite_location_header = {
-          name          = "rewrite-location-header"
-          rule_sequence = 100
-          response_header_configurations = {
-            location = {
-              header_name  = "Location"
-              header_value = "https://${var.custom_domain}{http_resp_Location_2}"
-            }
-          }
-          conditions = {
-            check_location_header = {
-              variable    = "http_resp_Location"
-              pattern     = "(https?):\\/\\/[^\\/]+(.*)$"
-              ignore_case = true
-              negate      = false
-            }
-          }
-        }
-      }
-    }
-  }
-
   # Request routing rules
   request_routing_rules = {
     #--------------------------------------------------------------
-    # Gateway/Proxy routing - Epic servers (initial deployment)
+    # Gateway/Proxy routing - APIM (APIM fronts the backend servers)
     #--------------------------------------------------------------
     gateway_https_rule = {
       name                       = "gateway-https-routing-rule"
       rule_type                  = "Basic"
       http_listener_name         = "gateway-https-listener"
-      backend_address_pool_name  = "epic-servers-backend-pool"
-      backend_http_settings_name = "epic-https-settings"
-      rewrite_rule_set_name      = "location-header-rewrite"
+      backend_address_pool_name  = "apim-gateway-backend-pool"
+      backend_http_settings_name = "apim-gateway-https-settings"
       priority                   = 100
     }
     gateway_http_redirect_rule = {
@@ -1076,18 +1005,6 @@ module "appgw" {
       redirect_configuration_name = "scm-http-to-https-redirect"
       priority                    = 401
     }
-
-    #--------------------------------------------------------------
-    # APIM Gateway routing rules (uncomment for cutover)
-    #--------------------------------------------------------------
-    # gateway_apim_https_rule = {
-    #   name                       = "gateway-apim-https-routing-rule"
-    #   rule_type                  = "Basic"
-    #   http_listener_name         = "gateway-https-listener"
-    #   backend_address_pool_name  = "apim-gateway-backend-pool"
-    #   backend_http_settings_name = "apim-gateway-https-settings"
-    #   priority                   = 100
-    # }
   }
 
   # SSL policy for TLS 1.2+
@@ -1113,7 +1030,6 @@ module "appgw" {
 
   tags = {
     environment     = var.environment
-    deployment_type = var.deployment_type
     component       = "appgw"
   }
 
@@ -1191,76 +1107,7 @@ resource "azurerm_monitor_autoscale_setting" "apim" {
 
   tags = {
     environment     = var.environment
-    deployment_type = var.deployment_type
     component       = "apim-autoscale"
   }
 }
 
-# Application Gateway Autoscale Settings
-# Only created for stage/prod AND when not in keyvault-only mode
-resource "azurerm_monitor_autoscale_setting" "appgw" {
-  count = !var.deploy_keyvault_only && contains(["stage", "prod"], var.environment) ? 1 : 0
-
-  name                = "autoscale-${local.appgw_name}"
-  resource_group_name = var.apim_resource_group_name
-  location            = var.location
-  target_resource_id  = module.appgw[0].resource_id
-
-  profile {
-    name = "default"
-
-    capacity {
-      default = 2
-      minimum = 2
-      maximum = 10
-    }
-
-    # Scale out rule - CPU >= 75%, add 2 units
-    rule {
-      metric_trigger {
-        metric_name        = "CpuUtilization"
-        metric_resource_id = module.appgw[0].resource_id
-        time_grain         = "PT1M"
-        statistic          = "Maximum"
-        time_window        = "PT10M"
-        time_aggregation   = "Maximum"
-        operator           = "GreaterThanOrEqual"
-        threshold          = 75
-      }
-
-      scale_action {
-        direction = "Increase"
-        type      = "ChangeCount"
-        value     = "2"
-        cooldown  = "PT10M"
-      }
-    }
-
-    # Scale in rule - CPU < 40%, remove 1 unit
-    rule {
-      metric_trigger {
-        metric_name        = "CpuUtilization"
-        metric_resource_id = module.appgw[0].resource_id
-        time_grain         = "PT1M"
-        statistic          = "Maximum"
-        time_window        = "PT10M"
-        time_aggregation   = "Average"
-        operator           = "LessThan"
-        threshold          = 40
-      }
-
-      scale_action {
-        direction = "Decrease"
-        type      = "ChangeCount"
-        value     = "1"
-        cooldown  = "PT10M"
-      }
-    }
-  }
-
-  tags = {
-    environment     = var.environment
-    deployment_type = var.deployment_type
-    component       = "appgw-autoscale"
-  }
-}
